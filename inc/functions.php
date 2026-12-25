@@ -6,7 +6,7 @@
 declare(strict_types=1);
 
 const APP_NAME    = 'BookShelfAware';
-const APP_VERSION = '0.6.3';
+const APP_VERSION = '0.6.4';
 const SCHEMA_VERSION = 2;
 
 const LOCATION_KINDS = [

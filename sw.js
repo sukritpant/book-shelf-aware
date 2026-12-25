@@ -2,7 +2,7 @@
  * Keeps the app's own files (styles, scripts, fonts, icons, the barcode reader) on the phone so it opens fast.
  * Pages, searches and everything about your books always come live from your server and are never stored here.
  * When the server can't be reached, a small "can't reach your library" page is shown instead of a browser error. */
-const VERSION = '0.6.3';
+const VERSION = '0.6.4';
 const CACHE = 'booklib-' + VERSION;
 const PRECACHE = [
   'offline.html',

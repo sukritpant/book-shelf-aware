@@ -41,10 +41,16 @@ page_header('Scan', 'scan');
   <p id="camNote" class="muted small" hidden></p>
 </section>
 
-<div id="camWrap" class="cam" hidden>
+<div id="camWrap" class="cam" hidden role="dialog" aria-modal="true" aria-label="Camera scanner">
   <video id="video" playsinline muted></video>
   <div class="reticle"></div>
-  <button type="button" class="btn cam-stop" id="camStop">Stop camera</button>
+  <div class="cam-bar">
+    <div class="cam-text">
+      <span class="cam-title">Point at a barcode</span>
+      <span class="cam-dest" id="camDest"></span>
+    </div>
+    <button type="button" class="btn cam-stop" id="camStop">Close camera</button>
+  </div>
 </div>
 
 <div id="sheet" class="sheet-backdrop" hidden>

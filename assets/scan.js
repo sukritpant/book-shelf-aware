@@ -8,7 +8,7 @@
   const els = {
     form: $('scanForm'), code: $('code'), result: $('result'),
     defaultLoc: $('defaultLoc'), camBtn: $('camBtn'), camStop: $('camStop'),
-    camWrap: $('camWrap'), video: $('video'), camNote: $('camNote'),
+    camWrap: $('camWrap'), video: $('video'), camNote: $('camNote'), camDest: $('camDest'),
     continuous: $('continuous'), quickAdd: $('quickAdd'),
     history: $('history'), historyCard: $('historyCard'),
     sheet: $('sheet'), sheetClose: $('sheetClose'),
@@ -93,6 +93,13 @@
   }
 
   /* Scan results open in a pop-up sheet over the page. */
+  function showDest() {
+    if (!els.camDest) return;
+    const opt = els.defaultLoc.selectedOptions[0];
+    const path = opt && opt.value ? (opt.dataset.path || opt.textContent.trim()) : '';
+    els.camDest.textContent = path ? 'New books go to ' + path : 'New books are not stored anywhere yet';
+  }
+
   function setResult(html) {
     els.result.innerHTML = html;
     els.sheet.hidden = !html;
@@ -387,6 +394,8 @@
       }
       els.camWrap.hidden = false;
       els.camWrap.classList.remove('paused');
+      document.body.classList.add('cam-open');
+      showDest();
       els.camNote.hidden = true;
       this.active = true;
       this.paused = false;
@@ -470,6 +479,7 @@
       this.stream = null;
       els.video.srcObject = null;
       els.camWrap.hidden = true;
+      document.body.classList.remove('cam-open');
       els.camBtn.textContent = 'Use camera';
     },
   };
@@ -488,8 +498,12 @@
   els.camStop.onclick = () => camera.stop();
   els.sheetClose.onclick = closeSheet;
   els.sheet.addEventListener('click', (ev) => { if (ev.target === els.sheet) closeSheet(); });
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !els.sheet.hidden) closeSheet(); });
-  els.defaultLoc.onchange = () => localStorage.setItem('booklib.defaultLoc', els.defaultLoc.value);
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (!els.sheet.hidden) closeSheet();
+    else if (camera.active) camera.stop();
+  });
+  els.defaultLoc.onchange = () => { localStorage.setItem('booklib.defaultLoc', els.defaultLoc.value); showDest(); };
   ['continuous', 'quickAdd'].forEach((k) => {
     const saved = localStorage.getItem('booklib.' + k);
     if (saved !== null) els[k].checked = saved === '1';
