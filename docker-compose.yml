@@ -1,0 +1,41 @@
+# BookShelfAware with MariaDB.
+# Put your password in .env (copy .env.example), then: docker compose up -d --build
+services:
+  app:
+    build: .
+    image: home-book-library:local
+    container_name: booklib
+    restart: unless-stopped
+    ports:
+      - "8090:80"            # open http://<this-pc>:8090
+    environment:
+      TZ: ${TZ:-Asia/Kathmandu}
+      BOOKLIB_SITE_NAME: ${SITE_NAME:-BookShelfAware}
+      BOOKLIB_DB_DRIVER: mysql
+      BOOKLIB_DB_HOST: db
+      BOOKLIB_DB_NAME: booklib
+      BOOKLIB_DB_USER: booklib
+      BOOKLIB_DB_PASS: ${DB_PASSWORD:?Set DB_PASSWORD in the .env file}
+      BOOKLIB_GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mariadb:11.4
+    container_name: booklib-db
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Kathmandu}
+      MARIADB_DATABASE: booklib
+      MARIADB_USER: booklib
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the .env file}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - ./db:/var/lib/mysql   # your library lives here
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s

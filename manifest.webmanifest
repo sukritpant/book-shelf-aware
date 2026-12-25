@@ -1,0 +1,22 @@
+{
+  "name": "BookShelfAware",
+  "short_name": "BookShelfAware",
+  "description": "Scan a book to see which shelf or box it belongs in.",
+  "id": "./",
+  "start_url": "./index.php?source=app",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fdfdfb",
+  "theme_color": "#fdfdfb",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Scan books", "short_name": "Scan", "url": "./scan.php", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Your books", "short_name": "Books", "url": "./books.php", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -1,0 +1,12 @@
+.git
+config.php
+data/*.sqlite*
+db/
+.env
+docker-compose.yml
+*.zip
+.env.example
+Dockerfile
+.dockerignore
+README.md
+DOCKER.md

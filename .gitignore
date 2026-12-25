@@ -1,0 +1,14 @@
+# Private settings and data: never commit these
+.env
+config.php
+db/
+data/*
+!data/.htaccess
+!data/.gitkeep
+*.sqlite
+*.sqlite-*
+*.sql
+*.zip
+# Tool and OS clutter
+.hallmark/
+.DS_Store
