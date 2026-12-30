@@ -74,6 +74,9 @@ try {
                 json_out(['error' => 'A title is needed'], 422);
             }
             $id = book_insert($b);
+            if (!empty($in['ol_todo'])) {
+                book_set_ol_todo($id, true);
+            }
             json_out(['ok' => true, 'book' => book_public(book_get($id))]);
 
         case 'move_book':

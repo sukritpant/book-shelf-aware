@@ -6,8 +6,8 @@
 declare(strict_types=1);
 
 const APP_NAME    = 'BookShelfAware';
-const APP_VERSION = '0.6.4';
-const SCHEMA_VERSION = 2;
+const APP_VERSION = '0.8.0';
+const SCHEMA_VERSION = 3;
 
 const LOCATION_KINDS = [
     'place' => ['label' => 'Place / home',     'short' => 'Home'],
@@ -284,6 +284,13 @@ function schema_sql(string $driver): array
                 description TEXT NULL,
                 location_id INT UNSIGNED NULL,
                 notes TEXT NULL,
+                language VARCHAR(50) NULL,
+                publish_place VARCHAR(255) NULL,
+                physical_format VARCHAR(50) NULL,
+                author_info TEXT NULL,
+                ol_status VARCHAR(20) NULL,
+                cover_photo_id INT UNSIGNED NULL,
+                details_photo_id INT UNSIGNED NULL,
                 created_at DATETIME NOT NULL,
                 updated_at DATETIME NOT NULL,
                 INDEX idx_books_isbn13 (isbn13),
@@ -314,6 +321,18 @@ function schema_sql(string $driver): array
                 INDEX idx_catalog_isbn10 (isbn10),
                 INDEX idx_catalog_barcode (barcode),
                 INDEX idx_catalog_title (title(100))
+            ) $t",
+            // Photos you take of a book (cover, title page), kept in the database so backups include them.
+            "CREATE TABLE IF NOT EXISTS book_photos (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                book_id INT UNSIGNED NOT NULL,
+                kind VARCHAR(20) NOT NULL,
+                mime VARCHAR(30) NOT NULL,
+                width INT NULL,
+                height INT NULL,
+                bytes MEDIUMBLOB NOT NULL,
+                created_at DATETIME NOT NULL,
+                INDEX idx_photos_book (book_id)
             ) $t",
         ];
     }
@@ -350,6 +369,13 @@ function schema_sql(string $driver): array
             description TEXT NULL,
             location_id INTEGER NULL REFERENCES locations(id) ON DELETE SET NULL,
             notes TEXT NULL,
+            language TEXT NULL,
+            publish_place TEXT NULL,
+            physical_format TEXT NULL,
+            author_info TEXT NULL,
+            ol_status TEXT NULL,
+            cover_photo_id INTEGER NULL,
+            details_photo_id INTEGER NULL,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )",
@@ -378,8 +404,42 @@ function schema_sql(string $driver): array
         "CREATE INDEX IF NOT EXISTS idx_catalog_isbn10 ON catalog(isbn10)",
         "CREATE INDEX IF NOT EXISTS idx_catalog_barcode ON catalog(barcode)",
         "CREATE INDEX IF NOT EXISTS idx_catalog_title ON catalog(title)",
+        "CREATE TABLE IF NOT EXISTS book_photos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            book_id INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            mime TEXT NOT NULL,
+            width INTEGER NULL,
+            height INTEGER NULL,
+            bytes BLOB NOT NULL,
+            created_at TEXT NOT NULL
+        )",
+        "CREATE INDEX IF NOT EXISTS idx_photos_book ON book_photos(book_id)",
     ];
 }
+
+/** Columns added to books in schema v3, for upgrading older databases. */
+const BOOKS_V3_COLUMNS = [
+    'language'         => ['VARCHAR(50) NULL', 'TEXT NULL'],
+    'publish_place'    => ['VARCHAR(255) NULL', 'TEXT NULL'],
+    'physical_format'  => ['VARCHAR(50) NULL', 'TEXT NULL'],
+    'author_info'      => ['TEXT NULL', 'TEXT NULL'],
+    'ol_status'        => ['VARCHAR(20) NULL', 'TEXT NULL'],
+    'cover_photo_id'   => ['INT UNSIGNED NULL', 'INTEGER NULL'],
+    'details_photo_id' => ['INT UNSIGNED NULL', 'INTEGER NULL'],
+];
+
+/** What Open Library asks for when adding a book: the must-haves first, then what helps. */
+const OPEN_LIBRARY_NEEDS = [
+    'title'     => ['Title', true],
+    'authors'   => ['Author', true],
+    'publisher' => ['Publisher', true],
+    'published' => ['Publish date', true],
+    'isbn'      => ['ISBN', false],
+    'pages'     => ['Number of pages', false],
+    'language'  => ['Language', false],
+    'cover'     => ['Cover photo', false],
+];
 
 /**
  * Settings from environment variables, used when running in Docker.

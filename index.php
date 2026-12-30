@@ -43,7 +43,7 @@ page_header('Home');
   <ul class="book-list">
     <?php foreach ($recent as $b): ?>
       <li>
-        <a href="book.php?id=<?= (int)$b['id'] ?>"><?= cover_img($b['cover_url'], 'cover small') ?></a>
+        <a href="book.php?id=<?= (int)$b['id'] ?>"><?= cover_img(book_cover_src($b), 'cover small') ?></a>
         <div class="book-info">
           <div class="title"><a href="book.php?id=<?= (int)$b['id'] ?>"><?= e($b['title']) ?></a></div>
           <div class="muted"><?= e($b['authors']) ?></div>

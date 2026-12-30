@@ -78,6 +78,19 @@ function db_migrate(PDO $pdo): void
     foreach (schema_sql($driver) as $sql) {
         $pdo->exec($sql);
     }
+    if ($version < 3) {
+        // New in v3: Open Library details, photos and the "For Open Library" tag.
+        foreach (BOOKS_V3_COLUMNS as $col => [$mysqlType, $sqliteType]) {
+            try {
+                $pdo->exec("ALTER TABLE books ADD COLUMN $col " . ($driver === 'mysql' ? $mysqlType : $sqliteType));
+            } catch (Throwable $ex) {
+                // Already there.
+            }
+        }
+        // Books with no details from the internet at all were most likely typed in by hand.
+        $pdo->exec("UPDATE books SET ol_status = 'todo' WHERE ol_status IS NULL AND cover_url IS NULL
+            AND publisher IS NULL AND description IS NULL AND pages IS NULL");
+    }
     if ($version < 2) {
         // New in v2: the catalogue. Fill it with the books already in the library.
         foreach ($pdo->query('SELECT * FROM books ORDER BY id')->fetchAll() as $b) {
@@ -264,7 +277,8 @@ function location_options(?int $selected, bool $allowNone = true, ?int $exclude 
 /* ------------------------------------------------------------------ */
 
 const BOOK_FIELDS = ['isbn13', 'isbn10', 'barcode', 'title', 'subtitle', 'authors', 'publisher',
-    'published', 'pages', 'cover_url', 'description', 'location_id', 'notes'];
+    'published', 'pages', 'cover_url', 'description', 'location_id', 'notes',
+    'language', 'publish_place', 'physical_format', 'author_info'];
 
 function book_get(int $id): ?array
 {
@@ -323,7 +337,8 @@ function book_from_input(array $in): array
         $b['isbn10'] = $b['isbn10'] && isbn10_valid(strtoupper($b['isbn10'])) ? strtoupper($b['isbn10']) : null;
     }
     foreach (['title' => 500, 'subtitle' => 500, 'authors' => 500, 'publisher' => 255,
-                 'published' => 50, 'cover_url' => 500, 'barcode' => 64] as $f => $max) {
+                 'published' => 50, 'cover_url' => 500, 'barcode' => 64, 'language' => 50,
+                 'publish_place' => 255, 'physical_format' => 50, 'author_info' => 5000] as $f => $max) {
         if ($b[$f] !== null) {
             $b[$f] = mb_substr($b[$f], 0, $max);
         }
@@ -555,6 +570,118 @@ function book_move(int $id, ?int $locationId): void
 function book_delete(int $id): void
 {
     db()->prepare('DELETE FROM books WHERE id = ?')->execute([$id]);
+    db()->prepare('DELETE FROM book_photos WHERE book_id = ?')->execute([$id]);
+}
+
+/** Tag a book for adding to Open Library later, or take the tag off. */
+function book_set_ol_todo(int $id, bool $todo): void
+{
+    db()->prepare('UPDATE books SET ol_status = ? WHERE id = ?')->execute([$todo ? 'todo' : null, $id]);
+}
+
+/** The cover to show: your own photo first, then the one found online. */
+function book_cover_src(array $b): ?string
+{
+    if (!empty($b['cover_photo_id'])) {
+        return 'photo.php?id=' . (int)$b['cover_photo_id'];
+    }
+    return $b['cover_url'] ?? null;
+}
+
+/** Labels of what Open Library still needs for this book. [missing must-haves, missing nice-to-haves] */
+function ol_missing(array $b): array
+{
+    $have = [
+        'title'     => !empty($b['title']),
+        'authors'   => !empty($b['authors']),
+        'publisher' => !empty($b['publisher']),
+        'published' => !empty($b['published']),
+        'isbn'      => !empty($b['isbn13']) || !empty($b['isbn10']),
+        'pages'     => !empty($b['pages']),
+        'language'  => !empty($b['language']),
+        'cover'     => !empty($b['cover_photo_id']) || !empty($b['cover_url']),
+    ];
+    $must = $nice = [];
+    foreach (OPEN_LIBRARY_NEEDS as $k => [$label, $required]) {
+        if (!$have[$k]) {
+            if ($required) {
+                $must[] = $label;
+            } else {
+                $nice[] = $label;
+            }
+        }
+    }
+    return [$must, $nice];
+}
+
+/* ------------------------------------------------------------------ */
+/* Photos                                                              */
+/* ------------------------------------------------------------------ */
+
+const PHOTO_KINDS = ['cover' => 'cover_photo_id', 'details' => 'details_photo_id'];
+const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Save an uploaded photo (an entry from $_FILES) for a book, replacing the old one.
+ * Returns null when it worked, or a message saying what went wrong.
+ */
+function photo_store(int $bookId, string $kind, array $file): ?string
+{
+    if (!isset(PHOTO_KINDS[$kind])) {
+        return 'Unknown kind of photo.';
+    }
+    $err = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($err === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+    if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
+        return 'That photo is too large.';
+    }
+    if ($err !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name'])) {
+        return 'The photo did not upload. Try again.';
+    }
+    if ((int)$file['size'] > PHOTO_MAX_BYTES) {
+        return 'That photo is too large.';
+    }
+    $info = @getimagesize((string)$file['tmp_name']);
+    $types = [IMAGETYPE_JPEG => 'image/jpeg', IMAGETYPE_PNG => 'image/png', IMAGETYPE_WEBP => 'image/webp'];
+    if (!$info || !isset($types[$info[2]])) {
+        return 'Use a JPEG, PNG or WebP photo.';
+    }
+    $bytes = (string)file_get_contents((string)$file['tmp_name']);
+    $col = PHOTO_KINDS[$kind];
+
+    $pdo = db();
+    $st = $pdo->prepare('INSERT INTO book_photos (book_id, kind, mime, width, height, bytes, created_at) VALUES (?,?,?,?,?,?,?)');
+    $st->bindValue(1, $bookId, PDO::PARAM_INT);
+    $st->bindValue(2, $kind);
+    $st->bindValue(3, $types[$info[2]]);
+    $st->bindValue(4, (int)$info[0], PDO::PARAM_INT);
+    $st->bindValue(5, (int)$info[1], PDO::PARAM_INT);
+    $st->bindValue(6, $bytes, PDO::PARAM_LOB);
+    $st->bindValue(7, now());
+    $st->execute();
+    $photoId = (int)$pdo->lastInsertId();
+
+    photo_remove($bookId, $kind);
+    $pdo->prepare("UPDATE books SET $col = ? WHERE id = ?")->execute([$photoId, $bookId]);
+    return null;
+}
+
+/** Delete a book's photo of one kind. */
+function photo_remove(int $bookId, string $kind): void
+{
+    $col = PHOTO_KINDS[$kind] ?? null;
+    if ($col === null) {
+        return;
+    }
+    $st = db()->prepare("SELECT $col FROM books WHERE id = ?");
+    $st->execute([$bookId]);
+    $old = $st->fetchColumn();
+    if ($old) {
+        db()->prepare('DELETE FROM book_photos WHERE id = ?')->execute([(int)$old]);
+    }
+    db()->prepare("UPDATE books SET $col = NULL WHERE id = ?")->execute([$bookId]);
 }
 
 /** Shape a book row for the JSON API. */
@@ -569,7 +696,8 @@ function book_public(array $b): array
         'isbn13'        => $b['isbn13'],
         'isbn10'        => $b['isbn10'],
         'barcode'       => $b['barcode'],
-        'cover_url'     => $b['cover_url'],
+        'cover_url'     => book_cover_src($b),
+        'ol_status'     => $b['ol_status'] ?? null,
         'location_id'   => $loc,
         'location_path' => location_path($loc),
         'notes'         => $b['notes'],

@@ -309,10 +309,25 @@
     if (headingHtml) heading = headingHtml;
     else if (isCopy) heading = 'Another copy';
     else if (m) heading = 'New book <span class="h-note">Details from ' + esc(m.source) + '</span>';
-    else if (data.code.is_isbn) heading = 'New book <span class="h-note">Not found online, type the details</span>';
-    else heading = 'Not an ISBN barcode <span class="h-note">Type the details</span>';
+    else if (data.code.is_isbn) heading = 'New book <span class="h-note">Not in Open Library or Google Books</span>';
+    else heading = 'Not an ISBN barcode <span class="h-note">No details online</span>';
 
-    setResult('<div class="result new"><h2>' + heading + '</h2>' +
+    // Nothing online: send the person to the full form, with photos and what Open Library needs.
+    const notOnline = !isCopy && !(m && m.source);
+    let full = '';
+    if (notOnline) {
+      const q = new URLSearchParams({ new: '1', from: 'scan' });
+      if (data.code.raw) { q.set('code', data.code.raw); q.set('nf', '1'); }
+      if (b.title) q.set('title', b.title);
+      if (els.defaultLoc.value) q.set('loc', els.defaultLoc.value);
+      full = '<p class="ol-ask-short">Take a photo of the cover and the title page, and note the publisher and year. ' +
+        'It will be tagged “For Open Library” so you can add it there later.</p>' +
+        '<div class="actions"><a class="btn primary" href="book.php?' + q.toString() + '">Add details and photos</a>' +
+        '<button type="button" class="btn" data-act="skip">Skip</button></div>' +
+        '<details class="disclosure quick-add"><summary>Quick add with just the title</summary>';
+    }
+
+    setResult('<div class="result new"><h2>' + heading + '</h2>' + full +
       '<form id="addForm" class="book-row">' + coverHtml(b.cover_url) +
       '<div class="book-info grid-form">' +
       '<label class="wide">Title <input name="title" required value="' + esc(b.title) + '"></label>' +
@@ -321,8 +336,8 @@
       '<label>Store in <select name="location_id" data-loc-select>' + locOptions(b.location_id) + '</select></label>' +
       '<label class="wide">Notes <input name="notes" placeholder="Optional"></label>' +
       '<div class="actions wide"><button type="submit" class="btn primary">Add to library</button>' +
-      '<button type="button" class="btn" data-act="skip">Skip</button></div>' +
-      '</div></form></div>');
+      (notOnline ? '' : '<button type="button" class="btn" data-act="skip">Skip</button>') + '</div>' +
+      '</div></form>' + (notOnline ? '</details>' : '') + '</div>');
 
     const form = $('addForm');
     form.onsubmit = async (ev) => {
@@ -330,11 +345,13 @@
       const fd = new FormData(form);
       const book = Object.assign({}, b, Object.fromEntries(fd.entries()));
       if (!book.title.trim()) { form.title.focus(); return; }
+      if (notOnline) book.ol_todo = 1;
       await addBook(book);
     };
-    form.querySelector('[data-act=skip]').onclick = closeSheet;
+    els.result.querySelector('[data-act=skip]').onclick = closeSheet;
     if (!camera.active) {
-      (b.title ? form.querySelector('button[type=submit]') : form.title).focus();
+      (notOnline ? els.result.querySelector('a.btn.primary')
+        : (b.title ? form.querySelector('button[type=submit]') : form.title)).focus();
     }
   }
 
